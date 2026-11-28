@@ -5,6 +5,7 @@ name: Deploy demo to Hugging Face Space
 #   repo secret   HF_TOKEN  = a Hugging Face access token with write access
 #   repo variable HF_SPACE  = "<hf-username>/<space-name>"
 # Without them this workflow skips itself.
+# Note: Docker Spaces need a Hugging Face PRO plan (free accounts get a 402 since 2026).
 
 on:
   push:
