@@ -8,11 +8,13 @@ from app.core.config import get_settings
 from app.core.errors import AppError, NotFoundError
 from app.db.models import Document, DocumentStatus
 from app.schemas.api import DocumentOut, KnowledgeBaseStats, UploadResult, UrlIn
+from app.services.demo import allow_deletes, allow_uploads
 
 router = APIRouter(tags=["knowledge-base"])
 
 
-@router.post("/documents", response_model=UploadResult, status_code=202)
+@router.post("/documents", response_model=UploadResult, status_code=202,
+             dependencies=[Depends(allow_uploads)])
 @limiter.limit(lambda: get_settings().RATE_LIMIT_UPLOAD)
 async def upload_documents(
     request: Request,
@@ -39,7 +41,8 @@ async def upload_documents(
     )
 
 
-@router.post("/documents/url", response_model=UploadResult, status_code=202)
+@router.post("/documents/url", response_model=UploadResult, status_code=202,
+             dependencies=[Depends(allow_uploads)])
 @limiter.limit(lambda: get_settings().RATE_LIMIT_UPLOAD)
 async def add_url(
     request: Request, body: UrlIn, c: Container = Depends(get_container)
@@ -64,7 +67,7 @@ async def get_document(document_id: str, s: AsyncSession = Depends(get_session))
     return doc
 
 
-@router.delete("/documents/{document_id}", status_code=204)
+@router.delete("/documents/{document_id}", status_code=204, dependencies=[Depends(allow_deletes)])
 async def delete_document(
     document_id: str,
     s: AsyncSession = Depends(get_session),
@@ -89,7 +92,7 @@ async def kb_stats(
     return KnowledgeBaseStats(documents=docs or 0, chunks=await c.store.count())
 
 
-@router.delete("/knowledge-base", status_code=204)
+@router.delete("/knowledge-base", status_code=204, dependencies=[Depends(allow_deletes)])
 async def reset_knowledge_base(
     s: AsyncSession = Depends(get_session), c: Container = Depends(get_container)
 ) -> Response:

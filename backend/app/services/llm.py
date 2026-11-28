@@ -5,8 +5,8 @@ vLLM, LM Studio, OpenAI itself, etc. Swapping providers is a config change only.
 """
 
 import time
-from collections.abc import AsyncIterator
-from typing import Protocol
+from collections.abc import AsyncIterator, Callable
+from typing import Any, Protocol
 
 from openai import APIError, APITimeoutError, AsyncOpenAI
 
@@ -114,3 +114,72 @@ class OpenAICompatibleLLM:
             return True
         except Exception:  # noqa: BLE001
             return False
+
+
+class FallbackLLM:
+    """A primary model with a backup (e.g. a free hosted model, then a local Ollama model).
+
+    Any provider error on the primary (rate limit, daily quota, outage, timeout) retries the call on
+    the fallback. After a failure the primary is skipped for a cooldown, so each question doesn't
+    first wait on a request that is bound to fail. A stream switches over only if the primary
+    failed before producing any text; a half-written answer is never silently continued by a
+    different model.
+    """
+
+    def __init__(self, primary: LLMClient, fallback: LLMClient,
+                 clock: Callable[[], float] = time.monotonic):
+        self.primary, self.fallback = primary, fallback
+        self.model = primary.model
+        self._clock = clock
+        self._skip_primary_until = 0.0
+
+    def _primary_available(self) -> bool:
+        return self._clock() >= self._skip_primary_until
+
+    def _trip(self, err: UpstreamError) -> None:
+        # Daily quota or a model that no longer exists won't recover soon; other errors might.
+        lasting = "per-day" in err.message or "Error code: 404" in err.message
+        cooldown = 3600 if lasting else 60
+        self._skip_primary_until = self._clock() + cooldown
+        logger.warning("Primary LLM failed (%s); using fallback %s for %ds",
+                       err.message[:120], self.fallback.model, cooldown)
+
+    async def complete(self, prompt: str, **kwargs: Any) -> str:
+        if self._primary_available():
+            try:
+                return await self.primary.complete(prompt, **kwargs)
+            except UpstreamError as e:
+                self._trip(e)
+        return await self.fallback.complete(prompt, **kwargs)
+
+    async def stream(self, prompt: str, **kwargs: Any) -> AsyncIterator[str]:
+        if self._primary_available():
+            started = False
+            try:
+                async for token in self.primary.stream(prompt, **kwargs):
+                    started = True
+                    yield token
+                return
+            except UpstreamError as e:
+                if started:
+                    raise
+                self._trip(e)
+        async for token in self.fallback.stream(prompt, **kwargs):
+            yield token
+
+    async def ping(self) -> bool:
+        return await self.primary.ping() or await self.fallback.ping()
+
+
+def build_llm(settings: Settings) -> LLMClient:
+    if not settings.LLM_FALLBACK_BASE_URL:
+        return OpenAICompatibleLLM(settings)
+    # With a fallback, don't spend time retrying the primary: switch over at once.
+    primary = OpenAICompatibleLLM(settings.model_copy(update={"LLM_MAX_RETRIES": 0}))
+    fallback = OpenAICompatibleLLM(settings.model_copy(update={
+        "LLM_BASE_URL": settings.LLM_FALLBACK_BASE_URL,
+        "LLM_MODEL": settings.LLM_FALLBACK_MODEL,
+        "LLM_API_KEY": settings.LLM_FALLBACK_API_KEY,
+        "LLM_TIMEOUT_S": settings.LLM_FALLBACK_TIMEOUT_S,
+    }))
+    return FallbackLLM(primary, fallback)

@@ -3,7 +3,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.api.deps import get_session
+from app.api.deps import get_container, get_session
+from app.container import Container
 from app.core.errors import NotFoundError
 from app.db.models import Conversation, Message
 from app.schemas.api import (
@@ -26,12 +27,20 @@ async def _get(s: AsyncSession, conversation_id: str) -> Conversation:
 
 @router.get("/conversations", response_model=list[ConversationOut])
 async def list_conversations(
-    limit: int = 50, s: AsyncSession = Depends(get_session)
+    limit: int = 50,
+    ids: str | None = None,
+    s: AsyncSession = Depends(get_session),
+    c: Container = Depends(get_container),
 ) -> list[Conversation]:
-    rows = await s.scalars(
-        select(Conversation).order_by(Conversation.updated_at.desc()).limit(min(limit, 200))
-    )
-    return list(rows)
+    """In demo mode a browser only sees the conversations it started (ids it sends back);
+    conversation ids are random 128-bit values, so others' chats can't be guessed."""
+    query = select(Conversation).order_by(Conversation.updated_at.desc()).limit(min(limit, 200))
+    if c.settings.DEMO_MODE:
+        wanted = [i for i in (ids or "").split(",") if i][:200]
+        if not wanted:
+            return []
+        query = query.where(Conversation.id.in_(wanted))
+    return list(await s.scalars(query))
 
 
 @router.get("/conversations/{conversation_id}", response_model=ConversationDetail)

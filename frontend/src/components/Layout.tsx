@@ -3,7 +3,9 @@ import { BarChart3, Library, Menu, MessageSquare, Pencil, Plus, Settings, Trash2
 import { useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
+import { useAppConfig } from '@/hooks/useAppConfig'
 import { api } from '@/lib/api'
+import { myConversations } from '@/lib/myConversations'
 import type { Conversation } from '@/lib/types'
 import { cn, timeAgo } from '@/lib/utils'
 
@@ -48,7 +50,11 @@ export function Layout() {
 
 function Sidebar({ onClose }: { onClose: () => void }) {
   const navigate = useNavigate()
-  const conversations = useQuery({ queryKey: ['conversations'], queryFn: api.conversations })
+  const { demo } = useAppConfig()
+  const conversations = useQuery({
+    queryKey: ['conversations', demo],
+    queryFn: () => api.conversations(demo ? myConversations.get() : undefined),
+  })
 
   return (
     <>
@@ -116,6 +122,7 @@ function ConversationItem({ c }: { c: Conversation }) {
   const remove = useMutation({
     mutationFn: () => api.deleteConversation(c.id),
     onSuccess: () => {
+      myConversations.remove(c.id)
       qc.invalidateQueries({ queryKey: ['conversations'] })
       if (active) navigate('/')
       toast.success('Conversation deleted')

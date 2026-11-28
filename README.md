@@ -116,6 +116,28 @@ Free accounts have a daily request limit; a typical question costs 2 requests (a
 
 Free tiers are rate-limited, so the pipeline is designed to keep LLM calls low. Contextualize and Router are skipped when not needed, Web Search plans the query and detects tickers in a single call, and the Reasoner writes the final formatting directly. A typical question costs **2 calls** (answer + verify).
 
+## Free public demo (Hugging Face Spaces)
+
+`deploy/huggingface/` packs the app into a single container for a free Docker Space (2 vCPU,
+16 GB RAM): FastAPI serves the built frontend and the API, Qdrant runs embedded, and the sandbox
+plus a small Ollama model (`qwen2.5:1.5b-instruct`) run alongside. The local model takes over
+automatically whenever the free hosted model errors or hits its daily limit (`LLM_FALLBACK_*`).
+
+Demo mode (`DEMO_MODE=true`) seeds the fictional Larkspur documents and dataset, lets visitors
+upload files up to 8 MB but not delete shared content, and shows each browser only its own
+conversations. Storage is temporary: uploads and chats reset when the Space restarts.
+
+Setup, once:
+
+1. Create a Space at huggingface.co/new-space with the **Docker** SDK (blank template).
+2. In the Space settings, add a secret `LLM_API_KEY` (your OpenRouter key). Optionally set
+   `LLM_MODEL` as a variable.
+3. Create a Hugging Face access token with **write** access.
+4. In this GitHub repo, add the secret `HF_TOKEN` (the token) and the variable `HF_SPACE`
+   (`<hf-username>/<space-name>`).
+
+Every push to `main` then redeploys the Space through `.github/workflows/deploy-space.yml`.
+
 ## Local development
 
 **Prerequisites:** Python 3.11+, Node 20+.
