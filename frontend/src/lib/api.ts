@@ -1,4 +1,5 @@
 import type {
+  AppConfig,
   ChatEvent,
   ChatRequest,
   Conversation,
@@ -81,7 +82,9 @@ export const api = {
     throw e
   }),
 
-  conversations: () => request<Conversation[]>('/conversations'),
+  config: () => request<AppConfig>('/health/config'),
+  conversations: (ids?: string[]) =>
+    request<Conversation[]>(ids ? `/conversations?ids=${encodeURIComponent(ids.join(','))}` : '/conversations'),
   conversation: (id: string) => request<ConversationDetail>(`/conversations/${id}`),
   renameConversation: (id: string, title: string) =>
     request<Conversation>(`/conversations/${id}`, json('PATCH', { title })),

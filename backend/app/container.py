@@ -23,7 +23,7 @@ from app.services.embeddings import (
     SentenceTransformerEmbedder,
 )
 from app.services.ingestion import IngestionService
-from app.services.llm import LLMClient, OpenAICompatibleLLM
+from app.services.llm import LLMClient, build_llm
 from app.services.sandbox import SandboxClient
 from app.services.vector_store import VectorStore
 
@@ -60,7 +60,7 @@ class Container:
         db = Database(settings.DATABASE_URL)
         await db.create_all()
 
-        llm = llm or OpenAICompatibleLLM(settings)
+        llm = llm or build_llm(settings)
         embedder = embedder or SentenceTransformerEmbedder(settings.EMBEDDING_MODEL)
         if reranker is None and settings.RERANKER_ENABLED:
             reranker = CrossEncoderReranker(settings.RERANKER_MODEL)

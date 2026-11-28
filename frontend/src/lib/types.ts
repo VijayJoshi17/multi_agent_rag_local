@@ -124,6 +124,15 @@ export interface KnowledgeBaseStats {
   chunks: number
 }
 
+export interface AppConfig {
+  demo: boolean
+  uploads: boolean
+  deletes: boolean
+  max_upload_mb: number
+  llm_model: string
+  fallback_model: string | null
+}
+
 export interface Health {
   status: 'ok' | 'degraded'
   checks: Record<string, boolean>

@@ -28,6 +28,12 @@ class Settings(BaseSettings):
     LLM_TEMPERATURE: float = 0.1
     LLM_TIMEOUT_S: float = 90.0
     LLM_MAX_RETRIES: int = 2
+    # Optional backup model, used when the primary errors or hits a rate limit
+    # (e.g. OpenRouter free tier -> local Ollama). Unset = no fallback.
+    LLM_FALLBACK_BASE_URL: str | None = None
+    LLM_FALLBACK_MODEL: str = "qwen2.5:1.5b-instruct"
+    LLM_FALLBACK_API_KEY: SecretStr = SecretStr("")
+    LLM_FALLBACK_TIMEOUT_S: float = 300.0
 
     # --- Retrieval ---------------------------------------------------------
     EMBEDDING_MODEL: str = "sentence-transformers/all-MiniLM-L6-v2"
@@ -63,6 +69,15 @@ class Settings(BaseSettings):
     SANDBOX_URL: str = "http://localhost:8001"
     SANDBOX_TIMEOUT_S: float = 30.0
 
+    # --- Public demo -------------------------------------------------------
+    # Seeds sample content, hides other visitors' chats, and blocks deletes (and uploads,
+    # unless DEMO_UPLOADS). STATIC_DIR serves the built frontend from the API process.
+    DEMO_MODE: bool = False
+    DEMO_UPLOADS: bool = False
+    DEMO_DOCUMENTS_DIR: Path = Path("eval/corpus")
+    DEMO_DATASET: Path = Path("demo/larkspur_deployments.csv")
+    STATIC_DIR: Path | None = None
+
     # --- Rate limiting -----------------------------------------------------
     RATE_LIMIT_CHAT: str = "20/minute"
     RATE_LIMIT_UPLOAD: str = "30/minute"
@@ -87,8 +102,9 @@ class Settings(BaseSettings):
         return bool(self.API_KEY.get_secret_value())
 
     def validate_for_runtime(self) -> None:
-        if self.ENVIRONMENT == "prod" and not self.auth_enabled:
-            raise RuntimeError("API_KEY must be set when ENVIRONMENT=prod")
+        # A public demo is meant to be open; any other production instance needs a key.
+        if self.ENVIRONMENT == "prod" and not self.auth_enabled and not self.DEMO_MODE:
+            raise RuntimeError("API_KEY must be set when ENVIRONMENT=prod (unless DEMO_MODE)")
 
 
 @lru_cache

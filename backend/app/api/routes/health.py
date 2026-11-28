@@ -13,6 +13,20 @@ router = APIRouter(prefix="/health", tags=["health"])
 VERSION = "1.0.0"
 
 
+@router.get("/config")
+async def config(c: Container = Depends(get_container)) -> dict[str, object]:
+    """What the frontend needs to adapt (demo restrictions, models in use)."""
+    s = c.settings
+    return {
+        "demo": s.DEMO_MODE,
+        "uploads": not s.DEMO_MODE or s.DEMO_UPLOADS,
+        "deletes": not s.DEMO_MODE,
+        "max_upload_mb": s.MAX_UPLOAD_MB,
+        "llm_model": s.LLM_MODEL,
+        "fallback_model": s.LLM_FALLBACK_MODEL if s.LLM_FALLBACK_BASE_URL else None,
+    }
+
+
 @router.get("/live")
 async def live() -> dict[str, str]:
     return {"status": "ok"}

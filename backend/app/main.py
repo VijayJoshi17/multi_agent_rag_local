@@ -1,8 +1,10 @@
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import Depends, FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, JSONResponse
 from prometheus_fastapi_instrumentator import Instrumentator
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
@@ -30,6 +32,10 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.container = await factory(settings)
+        if settings.DEMO_MODE:
+            from app.services import demo
+
+            await demo.seed(app.state.container)
         try:
             yield
         finally:
@@ -81,4 +87,24 @@ def create_app(
         app
     ).expose(app, include_in_schema=False)
 
+    if settings.STATIC_DIR:
+        _serve_frontend(app, settings.STATIC_DIR)
     return app
+
+
+def _serve_frontend(app: FastAPI, static_dir: Path) -> None:
+    """Serve the built SPA from the API process (single-container deploys, e.g. HF Spaces).
+    Real files are served as-is; any other non-API path returns index.html for client routing."""
+    root = static_dir.resolve()
+    index = root / "index.html"
+
+    @app.get("/{path:path}", include_in_schema=False)
+    async def spa(path: str) -> Response:
+        if path.startswith(("api/", "metrics")):
+            return JSONResponse({"error": {"code": "not_found", "message": "Not found"}}, 404)
+        target = (root / path).resolve()
+        if path and target.is_file() and target.is_relative_to(root):
+            hashed = path.startswith("assets/")  # Vite fingerprints these, so cache forever
+            cache = "public, max-age=31536000, immutable" if hashed else "no-cache"
+            return FileResponse(target, headers={"Cache-Control": cache})
+        return FileResponse(index, headers={"Cache-Control": "no-cache"})

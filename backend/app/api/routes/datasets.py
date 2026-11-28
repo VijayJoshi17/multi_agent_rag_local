@@ -8,11 +8,13 @@ from app.core.config import get_settings
 from app.core.errors import NotFoundError
 from app.db.models import Dataset
 from app.schemas.api import DatasetOut, DatasetPreview
+from app.services.demo import allow_deletes, allow_uploads
 
 router = APIRouter(tags=["datasets"])
 
 
-@router.post("/datasets", response_model=DatasetOut, status_code=201)
+@router.post("/datasets", response_model=DatasetOut, status_code=201,
+             dependencies=[Depends(allow_uploads)])
 @limiter.limit(lambda: get_settings().RATE_LIMIT_UPLOAD)
 async def upload_dataset(
     request: Request,
@@ -37,7 +39,7 @@ async def preview_dataset(
     return DatasetPreview(columns=columns, rows=data)
 
 
-@router.delete("/datasets/{dataset_id}", status_code=204)
+@router.delete("/datasets/{dataset_id}", status_code=204, dependencies=[Depends(allow_deletes)])
 async def delete_dataset(
     dataset_id: str,
     s: AsyncSession = Depends(get_session),

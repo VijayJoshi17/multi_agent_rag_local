@@ -8,11 +8,23 @@ import { Composer, type ChatOptions } from '@/components/Composer'
 import { Spinner } from '@/components/ui'
 import { useChatStream } from '@/hooks/useChatStream'
 import { usePersistentState } from '@/hooks/usePersistentState'
+import { useAppConfig } from '@/hooks/useAppConfig'
 import { api } from '@/lib/api'
+import { myConversations } from '@/lib/myConversations'
 
 const DEFAULT_OPTIONS: ChatOptions = { mode: 'auto', verify: true, top_k: 5, dataset_id: null, document_ids: [] }
 
-const EXAMPLES: { text: string; mode: ChatOptions['mode']; label: string }[] = [
+type Example = { text: string; mode: ChatOptions['mode']; label: string }
+
+// Demo instances are seeded with Larkspur Robotics' (fictional) documents and deployments data.
+const DEMO_EXAMPLES: Example[] = [
+  { text: 'How many vacation days do full-time employees get?', mode: 'documents', label: 'docs' },
+  { text: 'What does Fleet API error E4031 mean?', mode: 'documents', label: 'docs' },
+  { text: 'Which region deployed the most robots in Q3 FY2025?', mode: 'data', label: 'data' },
+  { text: 'What changed in open-source language models this month?', mode: 'web', label: 'web' },
+]
+
+const EXAMPLES: Example[] = [
   { text: 'Summarize the key points of my uploaded documents', mode: 'documents', label: 'docs' },
   { text: 'What changed in open-source language models this month?', mode: 'web', label: 'web' },
   { text: 'Which category has the highest average value?', mode: 'data', label: 'data' },
@@ -34,6 +46,7 @@ export function ChatPage() {
 
   const { turn, send, stop, reset } = useChatStream({
     onStart: (id) => {
+      myConversations.add(id)
       liveConversation.current = id
       if (id !== conversationId) navigate(`/c/${id}`, { replace: true })
     },
@@ -78,6 +91,7 @@ export function ChatPage() {
     })
 
   const empty = !conversationId && !turn
+  const { demo } = useAppConfig()
 
   return (
     <div className="flex h-full flex-col">
@@ -90,8 +104,14 @@ export function ChatPage() {
                 Answers cite the passages they come from, and a second model checks every claim against
                 them before you read it.
               </p>
+              {demo && (
+                <p className="mt-3 max-w-xl text-sm text-faint">
+                  This demo comes loaded with documents and data from Larkspur Robotics, a fictional
+                  company, so the answers can only come from retrieval.
+                </p>
+              )}
               <ul className="mt-10 divide-y divide-line border-y border-line">
-                {EXAMPLES.map((e) => (
+                {(demo ? DEMO_EXAMPLES : EXAMPLES).map((e) => (
                   <li key={e.text}>
                     <button
                       type="button"

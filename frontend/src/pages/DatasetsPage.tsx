@@ -6,12 +6,14 @@ import { toast } from 'sonner'
 import type { ChatOptions } from '@/components/Composer'
 import { Dropzone } from '@/components/Dropzone'
 import { Badge, Button, Card, EmptyState, PageHeader, Spinner } from '@/components/ui'
+import { useAppConfig } from '@/hooks/useAppConfig'
 import { api } from '@/lib/api'
 import type { Dataset } from '@/lib/types'
 import { cn, formatBytes, timeAgo } from '@/lib/utils'
 
 export function DatasetsPage() {
   const qc = useQueryClient()
+  const { uploads, deletes, max_upload_mb } = useAppConfig()
   const navigate = useNavigate()
   const [selected, setSelected] = useState<string | null>(null)
   const datasets = useQuery({ queryKey: ['datasets'], queryFn: api.datasets })
@@ -48,7 +50,9 @@ export function DatasetsPage() {
           title="Datasets"
           description="The Data Analyst agent writes pandas code for your question and runs it in an isolated, network-less sandbox."
         />
-        <Dropzone accept=".csv,.xlsx" busy={upload.isPending} onFiles={(f) => upload.mutate(f)} hint="CSV or Excel (.xlsx)" />
+        {uploads && (
+          <Dropzone accept=".csv,.xlsx" busy={upload.isPending} onFiles={(f) => upload.mutate(f)} hint={`CSV or Excel (.xlsx), with any number of sheets · up to ${max_upload_mb} MB`} />
+        )}
 
         {datasets.isLoading ? (
           <div className="grid place-items-center py-14">
@@ -84,7 +88,7 @@ export function DatasetsPage() {
                 </li>
               ))}
             </ul>
-            {current && <DatasetDetail d={current} onAnalyze={() => analyze(current)} onDelete={() => remove.mutate(current.id)} />}
+            {current && <DatasetDetail d={current} onAnalyze={() => analyze(current)} onDelete={deletes ? () => remove.mutate(current.id) : undefined} />}
           </div>
         )}
       </div>
@@ -92,7 +96,7 @@ export function DatasetsPage() {
   )
 }
 
-function DatasetDetail({ d, onAnalyze, onDelete }: { d: Dataset; onAnalyze: () => void; onDelete: () => void }) {
+function DatasetDetail({ d, onAnalyze, onDelete }: { d: Dataset; onAnalyze: () => void; onDelete?: () => void }) {
   const preview = useQuery({ queryKey: ['dataset-preview', d.id], queryFn: () => api.datasetPreview(d.id) })
   return (
     <Card className="min-w-0 overflow-hidden">
@@ -101,9 +105,11 @@ function DatasetDetail({ d, onAnalyze, onDelete }: { d: Dataset; onAnalyze: () =
         <Button size="sm" variant="primary" onClick={onAnalyze}>
           <MessageSquare className="size-3.5" /> Analyze in chat
         </Button>
-        <Button size="sm" variant="danger" onClick={() => confirm(`Delete ${d.filename}?`) && onDelete()} aria-label="Delete dataset">
-          <Trash2 className="size-3.5" />
-        </Button>
+        {onDelete && (
+          <Button size="sm" variant="danger" onClick={() => confirm(`Delete ${d.filename}?`) && onDelete()} aria-label="Delete dataset">
+            <Trash2 className="size-3.5" />
+          </Button>
+        )}
       </div>
       <div className="flex flex-wrap gap-1.5 border-b border-line px-4 py-3">
         {d.columns.map((c) => (

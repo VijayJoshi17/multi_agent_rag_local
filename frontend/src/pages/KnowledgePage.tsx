@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { toast } from 'sonner'
 import { Dropzone } from '@/components/Dropzone'
 import { Badge, Button, Card, EmptyState, PageHeader, Spinner } from '@/components/ui'
+import { useAppConfig } from '@/hooks/useAppConfig'
 import { api } from '@/lib/api'
 import type { DocumentInfo } from '@/lib/types'
 import { formatBytes, timeAgo } from '@/lib/utils'
@@ -17,6 +18,7 @@ const STATUS = {
 
 export function KnowledgePage() {
   const qc = useQueryClient()
+  const { uploads, deletes, max_upload_mb } = useAppConfig()
   const docs = useQuery({
     queryKey: ['documents'],
     queryFn: api.documents,
@@ -65,7 +67,7 @@ export function KnowledgePage() {
           title="Knowledge base"
           description="Documents are chunked, embedded locally and indexed for hybrid (semantic + keyword) search."
           actions={
-            !!docs.data?.length && (
+            !!docs.data?.length && deletes && (
               <Button
                 variant="danger"
                 size="sm"
@@ -83,12 +85,14 @@ export function KnowledgePage() {
           <Stat label="Indexed chunks" value={stats.data?.chunks} />
         </div>
 
+        {uploads && (
+          <>
         <Dropzone
           accept=".pdf,.docx,.pptx,.txt,.md,.zip"
           multiple
           busy={upload.isPending}
           onFiles={(f) => upload.mutate(f)}
-          hint="PDF, DOCX, PPTX, TXT, Markdown or a ZIP of them · duplicates are skipped"
+          hint={`PDF, DOCX, PPTX, TXT, Markdown or a ZIP of them · up to ${max_upload_mb} MB · duplicates are skipped`}
         />
 
         <form
@@ -113,6 +117,8 @@ export function KnowledgePage() {
             Add page
           </Button>
         </form>
+          </>
+        )}
 
         <Card className="mt-6 overflow-hidden">
           {docs.isLoading ? (
@@ -136,7 +142,7 @@ export function KnowledgePage() {
               </thead>
               <tbody className="divide-y divide-line">
                 {docs.data.map((d) => (
-                  <DocRow key={d.id} d={d} onDelete={() => remove.mutate(d.id)} />
+                  <DocRow key={d.id} d={d} onDelete={deletes ? () => remove.mutate(d.id) : undefined} />
                 ))}
               </tbody>
             </table>
@@ -147,7 +153,7 @@ export function KnowledgePage() {
   )
 }
 
-function DocRow({ d, onDelete }: { d: DocumentInfo; onDelete: () => void }) {
+function DocRow({ d, onDelete }: { d: DocumentInfo; onDelete?: () => void }) {
   const s = STATUS[d.status]
   return (
     <tr className="group">
@@ -176,14 +182,14 @@ function DocRow({ d, onDelete }: { d: DocumentInfo; onDelete: () => void }) {
         {d.error && <p className="mt-1 max-w-[260px] text-xs text-bad">{d.error}</p>}
       </td>
       <td className="px-2">
-        <button
+        {onDelete && <button
           type="button"
           aria-label={`Delete ${d.filename}`}
           onClick={() => confirm(`Delete ${d.filename}?`) && onDelete()}
           className="grid size-7 place-items-center rounded-md text-muted opacity-0 hover:bg-bad-soft hover:text-bad group-hover:opacity-100 focus:opacity-100 cursor-pointer"
         >
           <Trash2 className="size-3.5" />
-        </button>
+        </button>}
       </td>
     </tr>
   )
